@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coordinateur automatique</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+/* VOICE: une machine froide qui prend le contrôle de la classe, ludique.
+   IDEA: le pupitre d'une chaîne automatisée qui appelle chaque "unité" à son poste.
+   PICTURE: le prénom géant appelé, sous un anneau de compte à rebours, avec la file qui se construit.
+   COLOUR and TYPE: acier nuit #0b1118, cyan machine #35e0ff, alerte rouge #ff3b4e ; Orbitron + Share Tech Mono.
+   LAYOUT: écran de réglage sobre, puis écran de projection plein cadre, lisible du fond de la salle. */
+:root{color-scheme:dark;--bg:#0b1118;--panel:#111b26;--line:#1f3242;--ink:#d8f6ff;--dim:#6f93a6;--cy:#35e0ff;--red:#ff3b4e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:radial-gradient(ellipse at 50% 30%,#13283a 0,var(--bg) 70%);color:var(--ink);font:17px/1.5 "Share Tech Mono",ui-monospace,monospace;overflow-x:clip}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(0,0,0,.22) 0 1px,transparent 1px 3px);z-index:9}
+h1,h2,.big{font-family:Orbitron,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:clamp(20px,4vw,48px) max(4vw,16px)}
+h1{font-size:clamp(28px,4vw,44px);line-height:1.05;margin:0 0 6px;color:var(--cy);text-shadow:0 0 18px rgba(53,224,255,.45)}
+.sub{color:var(--dim);margin:0 0 24px}
+.grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px}
+@media(max-width:700px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+label{display:block;color:var(--dim);font-size:15px;margin:0 0 6px}
+textarea{width:100%;min-height:300px;background:#081018;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:12px;font:16px/1.5 "Share Tech Mono",monospace;resize:vertical}
+textarea:focus,select:focus,input:focus,button:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
+select,input[type=range]{width:100%}
+select{background:#081018;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:10px;font:16px "Share Tech Mono",monospace;min-height:44px}
+.row{margin-bottom:16px}
+.chk{display:flex;gap:10px;align-items:center;color:var(--ink);min-height:44px}
+.chk input{width:22px;height:22px;accent-color:var(--cy)}
+.hint{font-size:14px;color:var(--dim);margin:8px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:44px;padding:0 14px;border-radius:22px;border:1px solid var(--line);background:#081018;color:var(--dim);font:16px "Share Tech Mono",monospace;cursor:pointer}
+.chips button[aria-pressed=true]{border-color:var(--cy);color:#04121a;background:var(--cy)}
+.ctl2{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.ctl2 button{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);font:15px "Share Tech Mono",monospace;cursor:pointer}
+.go{width:100%;min-height:64px;margin-top:8px;border:0;border-radius:10px;background:var(--cy);color:#04121a;font:800 20px Orbitron,sans-serif;cursor:pointer;box-shadow:0 0 30px rgba(53,224,255,.35)}
+.go:hover{filter:brightness(1.1)}
+.count{color:var(--cy)}
+/* écran de projection */
+#run{display:none;position:fixed;inset:0;flex-direction:column;align-items:center;justify-content:center;padding:3vh 4vw;gap:2.5vh;text-align:center}
+#run.on{display:flex}
+.status{font-size:clamp(14px,2vw,22px);color:var(--dim);display:flex;gap:14px;align-items:center}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--red);box-shadow:0 0 14px var(--red);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:.15}}
+.ring{position:relative;width:min(34vh,60vw);aspect-ratio:1}
+.ring svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.ring .unit{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.unit b{font:800 clamp(36px,8vh,90px)/1 Orbitron,sans-serif;color:var(--cy);text-shadow:0 0 24px rgba(53,224,255,.6)}
+.unit span{color:var(--dim);font-size:clamp(14px,2vh,22px)}
+.big{font-weight:800;font-size:clamp(48px,13vh,150px);line-height:1;color:#fff;text-shadow:0 0 30px rgba(53,224,255,.7);letter-spacing:.02em;word-break:break-word}
+.big.flash{animation:glitch .35s steps(3)}
+@keyframes glitch{0%{transform:translate(-6px,0);color:var(--cy)}50%{transform:translate(5px,-2px);opacity:.6}100%{transform:none}}
+.order{font-size:clamp(18px,3vh,32px);color:var(--cy)}
+.bar{width:min(900px,90vw);height:12px;background:#081018;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--cy);box-shadow:0 0 12px var(--cy);transition:width .4s}
+.queue{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:92vw;max-height:16vh;overflow:hidden}
+.queue em{font-style:normal;border:1px solid var(--line);color:var(--dim);padding:3px 10px;border-radius:4px;font-size:clamp(13px,1.8vh,18px)}
+.queue em:last-child{border-color:var(--cy);color:var(--cy)}
+.keys{position:fixed;bottom:12px;left:0;right:0;text-align:center;color:#3c5868;font-size:14px}
+.end b{display:block;font:800 clamp(32px,7vh,72px)/1.1 Orbitron,sans-serif;color:var(--cy)}
+.end p{font-size:clamp(18px,3vh,30px);margin:.6em 0}
+.ctl{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.ctl button{min-height:48px;padding:0 22px;border-radius:8px;border:1px solid var(--cy);background:transparent;color:var(--cy);font:16px "Share Tech Mono",monospace;cursor:pointer}
+@media(prefers-reduced-motion:reduce){.dot,.big.flash{animation:none}.bar i{transition:none}}
+</style>
+</head>
+<body>
+
+<main class="wrap" id="setup">
+  <h1>Coordinateur automatique</h1>
+  <p class="sub">Manche 4 — automatisation des procédures. La machine appelle chaque élève à son tour : il rejoint le bout de la file, en silence.</p>
+  <div class="grid">
+    <div class="card">
+      <label id="lbl">Volontaires de TSTMG2 — touchez un prénom pour l'ajouter ou le retirer</label>
+      <div class="chips" id="chips" role="group" aria-labelledby="lbl"></div>
+      <div class="ctl2"><button type="button" id="all">Tout sélectionner</button><button type="button" id="none">Tout retirer</button><button type="button" id="r10">10 au hasard</button><button type="button" id="r15">15 au hasard</button></div>
+      <p class="hint"><span class="count" id="cnt"></span> · Seuls les prénoms sont utilisés.</p>
+    </div>
+    <div class="card">
+      <div class="row">
+        <label for="sort">Ordre d'appel</label>
+        <select id="sort">
+                    <option value="alpha">Par ordre alphabétique</option>
+                    <option value="rand">Aléatoire (la machine décide)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="iv">Cadence : <span id="ivv">3</span> s par élève</label>
+        <input type="range" id="iv" min="2" max="8" step="1" value="3">
+      </div>
+      <label class="chk"><input type="checkbox" id="voice" checked> Voix de robot</label>
+      <label class="chk"><input type="checkbox" id="snd" checked> Bips sonores</label>
+      <label class="chk"><input type="checkbox" id="acc" checked> Accélération progressive des ordres</label>
+      <div class="row">
+        <label for="ng">Phase 2 — gestes à exécuter : <span id="ngv">8</span></label>
+        <input type="range" id="ng" min="0" max="20" step="1" value="8">
+      </div>
+      <div class="row">
+        <label for="ns">Phase 3 — échanges de places : <span id="nsv">4</span></label>
+        <input type="range" id="ns" min="0" max="10" step="1" value="4">
+      </div>
+      <button class="go" id="go">LANCER LA PROCÉDURE</button>
+      <p class="hint">Pendant l'appel : Espace = pause, Échap = arrêt. La machine n'attend pas les retardataires.</p>
+    </div>
+  </div>
+</main>
+
+<section id="run" aria-live="polite">
+  <div class="status"><span class="dot"></span><span id="st">SYSTÈME ACTIF — AUCUNE INTERVENTION HUMAINE</span></div>
+  <div class="ring">
+    <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="none" stroke="#1f3242" stroke-width="4"/><circle id="arc" cx="50" cy="50" r="45" fill="none" stroke="#35e0ff" stroke-width="4" stroke-linecap="round" stroke-dasharray="283" stroke-dashoffset="0"/></svg>
+    <div class="unit"><span id="lab">UNITÉ</span><b id="num">--</b><span id="tot"></span></div>
+  </div>
+  <div class="big" id="name">INITIALISATION</div>
+  <div class="order" id="ord"></div>
+  <div class="bar"><i id="prog"></i></div>
+  <div class="queue" id="q"></div>
+  <div class="keys">ESPACE pause · ÉCHAP arrêt</div>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const CLASS=[["Enzo"],["Maissam"],["Greylis"],["Anesa"],["Ilker"],["Hugo E."],["Justine"],["Guillaume"],["Clara"],["Mathieu"],["Noé"],["Mathilde"],["Diren"],["Antoine K."],["Khadija"],["Arda"],["Noa"],["Eliot"],["Antoine M."],["Milan"],["Emy"],["Cécile"],["Gabin"],["Armen"],["Tom"],["Lucie"],["Safa"],["Yaëlle"],["Joan"],["Hugo S."],["Aubin"],["Marius"],["Louise"]];
+const iv=$('iv');
+let sel=new Set();
+try{const v=JSON.parse(localStorage.getItem('robot-sel')||'null');if(Array.isArray(v))v.forEach(n=>sel.add(n))}catch(e){}
+function chips(){
+  $('chips').innerHTML=CLASS.map(([n])=>`<button type="button" aria-pressed="${sel.has(n)}" data-n="${n}">${n}</button>`).join('');
+  $('cnt').textContent=sel.size+' élève'+(sel.size>1?'s':'')+' sélectionné'+(sel.size>1?'s':'');
+  try{localStorage.setItem('robot-sel',JSON.stringify([...sel]))}catch(e){}
+}
+$('chips').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const n=b.dataset.n;sel.has(n)?sel.delete(n):sel.add(n);chips()});
+$('all').onclick=()=>{CLASS.forEach(([n])=>sel.add(n));chips()};
+$('none').onclick=()=>{sel.clear();chips()};
+const rnd=k=>{sel.clear();const c=CLASS.map(x=>x[0]).sort(()=>Math.random()-.5).slice(0,k);c.forEach(n=>sel.add(n));chips()};
+$('r10').onclick=()=>rnd(10);
+$('r15').onclick=()=>rnd(15);
+chips();
+function parse(){
+  return CLASS.filter(([n])=>sel.has(n)).map(([n],i)=>({n,i}));
+}
+iv.addEventListener('input',()=>$('ivv').textContent=iv.value);
+$('ng').addEventListener('input',()=>$('ngv').textContent=$('ng').value);
+$('ns').addEventListener('input',()=>$('nsv').textContent=$('ns').value);
+
+let ac=null;
+function beep(f,d,type){
+  if(!$('snd').checked)return;
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+    const o=ac.createOscillator(),g=ac.createGain();o.type=type||'square';o.frequency.value=f;
+    g.gain.setValueAtTime(.08,ac.currentTime);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+d);
+    o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d);}catch(e){}
+}
+function say(t){
+  if(!$('voice').checked||!window.speechSynthesis)return;
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';u.pitch=.1;u.rate=Math.min(1.8,.85*spd);
+    const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.startsWith('fr'));if(v)u.voice=v;speechSynthesis.speak(u);}catch(e){}
+}
+
+let spd=1,cur=3000,seq=[],k=0,timer=null,tick=null,paused=false,t0=0,left=0,step=3000,due=0;
+const pad=n=>String(n).padStart(2,'0');
+
+function order(){
+  const p=parse(),s=$('sort').value;
+    if(s==='alpha')return p.sort((a,b)=>a.n.localeCompare(b.n,'fr'));
+  if(s==='rand'){for(let i=p.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[p[i],p[j]]=[p[j],p[i]]}return p}
+  return p;
+}
+function alert_(m){$('st').textContent=m}
+
+function start(){
+  seq=order();line=[];if(!seq.length){$('cnt').textContent='Sélectionnez au moins un élève.';return}
+  step=+iv.value*1000;k=0;paused=false;spd=1;build();
+  $('setup').style.display='none';$('run').classList.add('on');
+  $('q').innerHTML='';$('tot').textContent='/ '+pad(seq.length);
+  try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}
+  // séquence d'initialisation
+  $('name').textContent='INITIALISATION';$('ord').textContent='Chargement de la procédure de rangement…';
+  beep(220,.15);setTimeout(()=>beep(330,.15),200);setTimeout(()=>beep(440,.25),400);
+  say('Procédure de coordination automatique. Initialisation. Silence dans les rangs.');
+  let c=3;const cd=setInterval(()=>{
+    if(c===0){clearInterval(cd);t0=Date.now();next();return}
+    $('name').textContent=c;beep(600,.1);c--;},1000);
+}
+// k = type d'action : deux ordres consécutifs n'ont jamais le même type
+const GESTES=[
+ {k:'bd',f:n=>`${n}, lève le bras droit. Garde-le levé.`},
+ {k:'bg',f:n=>`${n}, lève le bras gauche.`},
+ {k:'tour',f:n=>`${n}, tourne-toi vers ta gauche et fais un tour complet.`},
+ {k:'tourne',f:n=>`${n}, tourne sur toi-même. Ne t'arrête pas avant le prochain ordre.`},
+ {k:'tete',f:n=>`${n}, mets les deux mains sur la tête.`},
+ {k:'saut',f:n=>`${n}, fais trois petits sauts sur place.`},
+ {k:'tape',f:n=>`${n}, tape deux fois dans tes mains.`},
+ {k:'robot',f:n=>`${n}, imite un robot avec tes bras pendant cinq secondes.`},
+ {k:'statue',f:n=>`${n}, fige-toi comme une statue. Plus un geste.`},
+ {k:'plafond',f:n=>`${n}, pointe le plafond avec ton index.`},
+ {k:'salut',f:n=>`${n}, salue la classe comme un robot.`},
+ {k:'bip',f:n=>`${n}, dis : bip bip.`},
+ {k:'pas',f:n=>`${n}, fais un pas en avant, puis reviens.`},
+ {k:'mur',f:n=>`${n}, tourne-toi vers ta droite et reste face au mur.`},
+ {k:'bras',f:n=>`${n}, croise les bras et prends un air sérieux.`},
+ {k:'accroupi',f:n=>`${n}, accroupis-toi puis relève-toi.`},
+ {k:'bg',all:1,f:()=>`Toutes les unités : levez le bras gauche.`},
+ {k:'demi',all:1,f:()=>`Toutes les unités : demi-tour. Puis encore demi-tour.`},
+ {k:'tape',all:1,f:()=>`Toutes les unités : tapez une fois dans vos mains, ensemble.`}];
+let ev=[],line=[];
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function build(){
+  ev=[];const names=seq.map(x=>x.n),ng=+$('ng').value,ns=+$('ns').value;
+  let todo=shuffle(names);            // élèves qui n'ont encore reçu aucun ordre
+  let lastK='',lastN=[];
+  const who=(excl)=>{               // priorité aux élèves pas encore sollicités, jamais le même deux fois de suite
+    let c=todo.filter(n=>!excl.includes(n));
+    if(!c.length)c=names.filter(n=>!excl.includes(n));
+    if(!c.length)c=names;
+    const n=c[0]===undefined?pick(names):(todo.includes(c[0])?c[0]:pick(c));
+    todo=todo.filter(x=>x!==n);return n;
+  };
+  const geste=(p,allowAll)=>{
+    let c=GESTES.filter(g=>g.k!==lastK&&(allowAll||!g.all));
+    if(names.length<3)c=c.filter(g=>!g.all);
+    const g=pick(c);lastK=g.k;
+    if(g.all){lastN=[];const t=g.f();ev.push({p,lab:'ORDRE',t:'TOUTES LES UNITÉS',o:t,v:t});return}
+    const n=who(lastN);lastN=[n];const t=g.f(n);ev.push({p,lab:'ORDRE',t:n,o:t,v:t});
+  };
+  const swap=p=>{
+    const x=who(lastN),y=who([...lastN,x]);lastN=[x,y];lastK='swap';
+    ev.push({p,lab:'ÉCHANGE',swap:[x,y],t:x+' ⇄ '+y,o:`${x} et ${y} : échangez vos places.`,v:`${x} et ${y}. Échangez vos places.`});
+  };
+  if(ng){ev.push({phase:2,t:'PHASE 2',o:'Calibrage des unités. Exécutez les ordres.',v:'Phase deux. Calibrage des unités. Exécutez les ordres sans discuter.'});
+    for(let i=0;i<ng;i++)geste(2,i>1)}
+  if(ns&&names.length>1){ev.push({phase:3,t:'PHASE 3',o:'Réaffectation des postes. Échangez vos places.',v:'Phase trois. Réaffectation des postes.'});
+    lastK='';for(let i=0;i<ns;i++)swap(3)}
+  // Phase 4 : mélange rapide gestes + échanges, jusqu'à ce que chacun ait été sollicité (8 ordres minimum)
+  if(names.length>1){
+    ev.push({phase:4,t:'PHASE 4',o:'Surcharge du système. Cadence maximale.',v:'Alerte. Phase quatre. Surcharge du système. Cadence maximale.'});
+    lastK='';let i=0;
+    while((i<8||todo.length)&&i<60){ (i%2===0&&names.length>1)?swap(4):geste(4,false); i++ }
+  }
+}
+function drawQ(){$('q').innerHTML='';line.forEach((n,i)=>{const e=document.createElement('em');e.textContent=pad(i+1)+' '+n;$('q').appendChild(e)})}
+function next(){
+  const total=seq.length+ev.length;
+  if(k>=total){finish();return}
+  const nm=$('name');nm.classList.remove('flash');void nm.offsetWidth;nm.classList.add('flash');
+  $('prog').style.width=((k+1)/total*100)+'%';
+  $('st').textContent='SYSTÈME ACTIF — AUCUNE INTERVENTION HUMAINE';
+  let dur=step;
+  if(k<seq.length){
+    const s=seq[k];
+    $('lab').textContent='UNITÉ';$('num').textContent=pad(k+1);$('tot').textContent='/ '+pad(seq.length);
+    nm.textContent=s.n.toUpperCase();
+    $('ord').textContent=k===0?'► Prends la position 1 — tête de file':'► Place-toi derrière '+seq[k-1].n;
+    line.push(s.n);drawQ();
+    beep(880,.08);setTimeout(()=>beep(1320,.12),110);
+    say('Unité '+(k+1)+'. '+s.n+'. En position.');
+  }else{
+    const j=k-seq.length,e=ev[j];
+    nm.textContent=e.t.toUpperCase();$('ord').textContent='► '+e.o;
+    if(e.phase){$('lab').textContent='SÉQUENCE';$('num').textContent=String(e.phase);$('tot').textContent='';
+      beep(300,.2,'sawtooth');setTimeout(()=>beep(300,.2,'sawtooth'),260);
+      if(e.phase===4){setTimeout(()=>beep(200,.25,'sawtooth'),520);$('st').textContent='⚠ SURCHARGE — CADENCE MAXIMALE'}
+      dur=Math.max(step,3500)}
+    else{
+      const nb=ev.slice(0,j+1).filter(x=>x.lab===e.lab&&x.p===e.p).length,tt=ev.filter(x=>x.lab===e.lab&&x.p===e.p).length;
+      $('lab').textContent=e.p===4?(e.swap?'TURBO ⇄':'TURBO'):e.lab;$('num').textContent=pad(nb);$('tot').textContent='/ '+pad(tt);
+      if(e.swap){const a=line.indexOf(e.swap[0]),b=line.indexOf(e.swap[1]);[line[a],line[b]]=[line[b],line[a]];drawQ()}
+      beep(e.swap?520:700,.1);setTimeout(()=>beep(e.swap?780:1050,.15),120);
+      const base=Math.max(step+1500,4500),acc=ev.filter(x=>!x.phase&&x.p<4),n=acc.length;
+      if(e.p===4){dur=e.swap?2300:1900;spd=2;$('st').textContent='⚠ SURCHARGE — CADENCE MAXIMALE'}
+      else if($('acc').checked&&n>1){const f=Math.pow(2000/base,1/(n-1));const i=acc.indexOf(e);dur=Math.max(2000,base*Math.pow(f,i));spd=1+(base/dur-1)*.35;
+        $('st').textContent='⚡ CADENCE ×'+(base/dur).toFixed(1)+' — ACCÉLÉRATION EN COURS';}
+      else dur=base;
+    }
+    say(e.v);
+  }
+  k++;cur=dur;due=Date.now()+dur;left=dur;arc(1);
+  run();
+}
+function run(){
+  clearInterval(tick);
+  tick=setInterval(()=>{
+    const r=Math.max(0,due-Date.now());arc(r/cur);
+    if(r<=0){clearInterval(tick);next()}
+  },50);
+}
+function arc(f){$('arc').setAttribute('stroke-dashoffset',283*(1-f))}
+function pause(){
+  if(!$('run').classList.contains('on')||k===0||k>seq.length+ev.length)return;
+  if(!paused){paused=true;left=due-Date.now();clearInterval(tick);$('st').textContent='⏸ PROCÉDURE SUSPENDUE';beep(200,.3,'sawtooth')}
+  else{paused=false;due=Date.now()+left;$('st').textContent='SYSTÈME ACTIF — AUCUNE INTERVENTION HUMAINE';run()}
+}
+function finish(){
+  clearInterval(tick);
+  const d=Math.round((Date.now()-t0)/1000);
+  beep(440,.15);setTimeout(()=>beep(660,.15),180);setTimeout(()=>beep(880,.4),360);
+  say('Procédure terminée. '+seq.length+' unités positionnées, '+ev.filter(x=>x.lab==='ORDRE').length+' ordres exécutés, '+ev.filter(x=>x.swap).length+' échanges. Aucune intervention humaine.');
+  $('run').innerHTML=`<div class="end"><div class="status" style="justify-content:center"><span class="dot"></span>PROCÉDURE TERMINÉE</div>
+  <b>${seq.length} UNITÉS POSITIONNÉES</b>
+  <p>Durée : ${pad(Math.floor(d/60))}:${pad(d%60)} · Ordres machine : ${ev.filter(x=>!x.phase).length} · Élèves sollicités : ${seq.length}/${seq.length} · Ordres humains : 0</p>
+  <p style="color:var(--dim)">Et si la liste contenait une erreur ?</p>
+  <div class="ctl"><button id="again">Relancer</button><button id="back">Modifier la liste</button></div></div>`;
+  $('again').onclick=()=>{restore();start()};
+  $('back').onclick=stop;
+}
+let TPL='';
+function restore(){$('run').innerHTML=TPL}
+function stop(){
+  clearInterval(tick);try{speechSynthesis.cancel()}catch(e){}
+  restore();$('run').classList.remove('on');$('setup').style.display='';
+  try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}
+}
+TPL=$('run').innerHTML;
+$('go').addEventListener('click',()=>{restore();start()});
+document.addEventListener('keydown',e=>{
+  if(!$('run').classList.contains('on'))return;
+  if(e.code==='Space'){e.preventDefault();pause()}
+  if(e.key==='Escape')stop();
+});
+try{speechSynthesis.getVoices()}catch(e){}
+}
+</script>
+</body>
+</html>
