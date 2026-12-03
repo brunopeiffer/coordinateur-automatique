@@ -318,7 +318,7 @@ function meltdown(){
   melting=true;const run=$('run');run.classList.add('melt');
   const names=seq.map(x=>x.n),N=46;let i=0,temp=71;
   $('lab').textContent='ORDRES/S';$('tot').textContent='';
-  say('Alerte. Cadence maximale dépassée. Accélération. Accélération.',{rate:1.6,pitch:.1});
+  say('Alerte. Cadence maximale dépassée. Accélération. Accélération.',{rate:1.15,pitch:.1});
   const stepM=()=>{
     if(!melting)return;
     if(i>=N){crash();return}
@@ -328,7 +328,7 @@ function meltdown(){
     $('num').textContent=String(Math.min(99,Math.round(1000/delay(i))));
     $('prog').style.width=(100-((i*7)%100))+'%';arc(Math.random());
     beep(300+Math.random()*1500,.05,Math.random()<.5?'square':'sawtooth');
-    if(i%3===0||i>N-10)say(glitchTxt(txt),{cut:true,rate:1.4+Math.random()*.6,pitch:Math.random()*2});
+    if(i%3===0||i>N-10)say(glitchTxt(txt),{cut:true,rate:1.05+Math.random()*.25,pitch:Math.random()*2});
     if(i%4===1||i>N-14){const l=$('log'),d=document.createElement('div');d.textContent=pick(ALERTS);l.prepend(d);while(l.children.length>7)l.lastChild.remove()}
     i++;mt.push(setTimeout(stepM,delay(i)));
   };
