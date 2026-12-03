@@ -17,6 +17,7 @@ Une « machine » appelle les élèves un à un pour qu'ils se rangent en file, 
 - **Phase 2** : gestes à exécuter, avec accélération progressive.
 - **Phase 3** : échanges de places.
 - **Phase 4** : surcharge, mélange rapide de gestes et d'échanges jusqu'à ce que chaque élève ait été sollicité.
+- **Final** : la machine accélère encore, la voix se dérègle, les alertes de surchauffe s'accumulent… jusqu'au plantage.
 
 Pour adapter la liste à une autre classe, modifier le tableau `CLASS` dans `index.html`.
 

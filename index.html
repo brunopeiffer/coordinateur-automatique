@@ -61,6 +61,15 @@ select{background:#081018;color:var(--ink);border:1px solid var(--line);border-r
 .queue{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:92vw;max-height:16vh;overflow:hidden}
 .queue em{font-style:normal;border:1px solid var(--line);color:var(--dim);padding:3px 10px;border-radius:4px;font-size:clamp(13px,1.8vh,18px)}
 .queue em:last-child{border-color:var(--cy);color:var(--cy)}
+.log{position:fixed;top:12px;right:12px;width:min(420px,44vw);display:flex;flex-direction:column;gap:6px;pointer-events:none;z-index:5}
+.log div{background:rgba(60,0,8,.88);border:1px solid var(--red);color:#ffd5da;padding:6px 10px;border-radius:4px;font-size:clamp(12px,1.6vh,17px);box-shadow:0 0 18px rgba(255,59,78,.5)}
+#run.melt{--cy:#ff3b4e;background:radial-gradient(ellipse at 50% 50%,#3a0a10 0,#0b0306 75%);animation:shake .12s infinite}
+#run.melt .big{color:#ffe3e6;text-shadow:3px 0 #35e0ff,-3px 0 #ff3b4e}
+#run.melt .big,#run.melt .order{animation:glitch .2s steps(2) infinite}
+#run.dead{background:#000;animation:none}#run.dead *{visibility:hidden}
+@keyframes shake{0%{transform:translate(0)}25%{transform:translate(-3px,2px)}50%{transform:translate(3px,-2px)}75%{transform:translate(-2px,-3px)}}
+@media(prefers-reduced-motion:reduce){#run.melt,#run.melt .big,#run.melt .order{animation:none}}
+#arc{stroke:var(--cy)}
 .keys{position:fixed;bottom:12px;left:0;right:0;text-align:center;color:#3c5868;font-size:14px}
 .end b{display:block;font:800 clamp(32px,7vh,72px)/1.1 Orbitron,sans-serif;color:var(--cy)}
 .end p{font-size:clamp(18px,3vh,30px);margin:.6em 0}
@@ -95,6 +104,7 @@ select{background:#081018;color:var(--ink);border:1px solid var(--line);border-r
       </div>
       <label class="chk"><input type="checkbox" id="voice" checked> Voix de robot</label>
       <label class="chk"><input type="checkbox" id="snd" checked> Bips sonores</label>
+      <label class="chk"><input type="checkbox" id="melt" checked> Final : surchauffe et plantage du système</label>
       <label class="chk"><input type="checkbox" id="acc" checked> Accélération progressive des ordres</label>
       <div class="row">
         <label for="ng">Phase 2 — gestes à exécuter : <span id="ngv">8</span></label>
@@ -120,6 +130,7 @@ select{background:#081018;color:var(--ink);border:1px solid var(--line);border-r
   <div class="order" id="ord"></div>
   <div class="bar"><i id="prog"></i></div>
   <div class="queue" id="q"></div>
+  <div class="log" id="log"></div>
   <div class="keys">ESPACE pause · ÉCHAP arrêt</div>
 </section>
 
@@ -157,13 +168,15 @@ function beep(f,d,type){
     g.gain.setValueAtTime(.08,ac.currentTime);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+d);
     o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d);}catch(e){}
 }
-function say(t){
+const talking=()=>{try{return $('voice').checked&&window.speechSynthesis&&(speechSynthesis.speaking||speechSynthesis.pending)}catch(e){return false}};
+function say(t,o){
   if(!$('voice').checked||!window.speechSynthesis)return;
-  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';u.pitch=.1;u.rate=Math.min(1.8,.85*spd);
+  o=o||{};
+  try{if(o.cut)speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';u.pitch=o.pitch??.1;u.rate=o.rate??Math.min(1.8,.85*spd);
     const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.startsWith('fr'));if(v)u.voice=v;speechSynthesis.speak(u);}catch(e){}
 }
 
-let spd=1,cur=3000,seq=[],k=0,timer=null,tick=null,paused=false,t0=0,left=0,step=3000,due=0;
+let melted=false,melting=false,mt=[],spd=1,cur=3000,seq=[],k=0,timer=null,tick=null,paused=false,t0=0,left=0,step=3000,due=0;
 const pad=n=>String(n).padStart(2,'0');
 
 function order(){
@@ -176,7 +189,7 @@ function alert_(m){$('st').textContent=m}
 
 function start(){
   seq=order();line=[];if(!seq.length){$('cnt').textContent='Sélectionnez au moins un élève.';return}
-  step=+iv.value*1000;k=0;paused=false;spd=1;build();
+  step=+iv.value*1000;k=0;paused=false;spd=1;melted=false;melting=false;build();
   $('setup').style.display='none';$('run').classList.add('on');
   $('q').innerHTML='';$('tot').textContent='/ '+pad(seq.length);
   try{document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}
@@ -248,7 +261,7 @@ function build(){
 function drawQ(){$('q').innerHTML='';line.forEach((n,i)=>{const e=document.createElement('em');e.textContent=pad(i+1)+' '+n;$('q').appendChild(e)})}
 function next(){
   const total=seq.length+ev.length;
-  if(k>=total){finish();return}
+  if(k>=total){if($('melt').checked&&!melted){melted=true;meltdown()}else finish();return}
   const nm=$('name');nm.classList.remove('flash');void nm.offsetWidth;nm.classList.add('flash');
   $('prog').style.width=((k+1)/total*100)+'%';
   $('st').textContent='SYSTÈME ACTIF — AUCUNE INTERVENTION HUMAINE';
@@ -288,32 +301,67 @@ function run(){
   clearInterval(tick);
   tick=setInterval(()=>{
     const r=Math.max(0,due-Date.now());arc(r/cur);
-    if(r<=0){clearInterval(tick);next()}
+    if(r<=0&&(!talking()||Date.now()-due>6000)){clearInterval(tick);next()}
   },50);
 }
 function arc(f){$('arc').setAttribute('stroke-dashoffset',283*(1-f))}
 function pause(){
   if(!$('run').classList.contains('on')||k===0||k>seq.length+ev.length)return;
-  if(!paused){paused=true;left=due-Date.now();clearInterval(tick);$('st').textContent='⏸ PROCÉDURE SUSPENDUE';beep(200,.3,'sawtooth')}
-  else{paused=false;due=Date.now()+left;$('st').textContent='SYSTÈME ACTIF — AUCUNE INTERVENTION HUMAINE';run()}
+  if(melting)return;
+  if(!paused){paused=true;left=due-Date.now();clearInterval(tick);try{speechSynthesis.pause()}catch(e){}$('st').textContent='⏸ PROCÉDURE SUSPENDUE';beep(200,.3,'sawtooth')}
+  else{paused=false;due=Date.now()+left;try{speechSynthesis.resume()}catch(e){}$('st').textContent='SYSTÈME ACTIF — AUCUNE INTERVENTION HUMAINE';run()}
 }
-function finish(){
+const ALERTS=['⚠ SURCHAUFFE PROCESSEUR','⚠ VENTILATEUR 2 : HORS SERVICE','ERR_BUFFER_OVERFLOW 0x00F3','⚠ FILE D\'ATTENTE SATURÉE','⚠ UNITÉS NON SYNCHRONISÉES','ERR_TROP_D_ORDRES','⚠ TENSION INSTABLE','⚠ MODULE VOCAL CORROMPU','SEGFAULT unité_humaine.exe','⚠ RISQUE D\'INCENDIE','⚠ ERREUR 418 : JE SUIS UNE THÉIÈRE','⚠ PERTE DE CONTRÔLE IMMINENTE'];
+function glitchTxt(t){const w=t.replace(/[.:,]/g,'').split(' ').filter(Boolean);const a=Math.floor(Math.random()*Math.max(1,w.length-2));
+  const x=w.slice(a,a+2+Math.floor(Math.random()*3));const st=x[0]||'erreur';return [st.slice(0,2)+'-'+st.slice(0,2)+'-'+st,...x.slice(1),x[x.length-1]||'',x[x.length-1]||''].join(' ')}
+function meltdown(){
+  melting=true;const run=$('run');run.classList.add('melt');
+  const names=seq.map(x=>x.n),N=46;let i=0,temp=71;
+  $('lab').textContent='ORDRES/S';$('tot').textContent='';
+  say('Alerte. Cadence maximale dépassée. Accélération. Accélération.',{rate:1.6,pitch:.1});
+  const stepM=()=>{
+    if(!melting)return;
+    if(i>=N){crash();return}
+    const g=pick(GESTES),txt=g.all?g.f():g.f(pick(names));
+    const nm=$('name');nm.textContent=(g.all?'TOUS':txt.split(',')[0]).toUpperCase();$('ord').textContent='► '+txt;
+    temp+=Math.random()*3+.6;$('st').textContent='🔥 TEMPÉRATURE '+temp.toFixed(0)+' °C — SURCHAUFFE';
+    $('num').textContent=String(Math.min(99,Math.round(1000/delay(i))));
+    $('prog').style.width=(100-((i*7)%100))+'%';arc(Math.random());
+    beep(300+Math.random()*1500,.05,Math.random()<.5?'square':'sawtooth');
+    if(i%3===0||i>N-10)say(glitchTxt(txt),{cut:true,rate:1.4+Math.random()*.6,pitch:Math.random()*2});
+    if(i%4===1||i>N-14){const l=$('log'),d=document.createElement('div');d.textContent=pick(ALERTS);l.prepend(d);while(l.children.length>7)l.lastChild.remove()}
+    i++;mt.push(setTimeout(stepM,delay(i)));
+  };
+  const delay=j=>Math.max(70,520*Math.pow(.93,j));
+  mt.push(setTimeout(stepM,1600));
+}
+function crash(){
+  const run=$('run');
+  $('name').textContent='ERREUR FATALE';$('ord').textContent='► Système hors service. Redémarrage impossible.';
+  $('st').textContent='💥 TEMPÉRATURE CRITIQUE — ARRÊT D\'URGENCE';
+  say('Erreur. Fa. Fa. Fatale. Arrêt. Du. Sys. Tèèème.',{cut:true,rate:.6,pitch:0});
+  beep(120,1.2,'sawtooth');
+  mt.push(setTimeout(()=>{run.classList.add('dead');beep(60,.8,'sine')},2600));
+  mt.push(setTimeout(()=>{melting=false;run.classList.remove('melt','dead');finish(true)},5200));
+}
+function finish(crashed){
   clearInterval(tick);
   const d=Math.round((Date.now()-t0)/1000);
   beep(440,.15);setTimeout(()=>beep(660,.15),180);setTimeout(()=>beep(880,.4),360);
-  say('Procédure terminée. '+seq.length+' unités positionnées, '+ev.filter(x=>x.lab==='ORDRE').length+' ordres exécutés, '+ev.filter(x=>x.swap).length+' échanges. Aucune intervention humaine.');
-  $('run').innerHTML=`<div class="end"><div class="status" style="justify-content:center"><span class="dot"></span>PROCÉDURE TERMINÉE</div>
+  if(crashed){say('Redémarrage effectué. Le système a surchauffé. Intervention humaine requise.',{cut:true,pitch:.1,rate:.9})}
+  else say('Procédure terminée. '+seq.length+' unités positionnées, '+ev.filter(x=>x.lab==='ORDRE').length+' ordres exécutés, '+ev.filter(x=>x.swap).length+' échanges. Aucune intervention humaine.');
+  $('run').innerHTML=`<div class="end"><div class="status" style="justify-content:center"><span class="dot"></span>${crashed?'SYSTÈME REDÉMARRÉ APRÈS SURCHAUFFE':'PROCÉDURE TERMINÉE'}</div>
   <b>${seq.length} UNITÉS POSITIONNÉES</b>
   <p>Durée : ${pad(Math.floor(d/60))}:${pad(d%60)} · Ordres machine : ${ev.filter(x=>!x.phase).length} · Élèves sollicités : ${seq.length}/${seq.length} · Ordres humains : 0</p>
-  <p style="color:var(--dim)">Et si la liste contenait une erreur ?</p>
+  <p style="color:var(--dim)">${crashed?'Trop vite, la machine a planté. Et maintenant, qui coordonne ?':'Et si la liste contenait une erreur ?'}</p>
   <div class="ctl"><button id="again">Relancer</button><button id="back">Modifier la liste</button></div></div>`;
-  $('again').onclick=()=>{restore();start()};
+  $('again').onclick=()=>{mt.forEach(clearTimeout);mt=[];restore();start()};
   $('back').onclick=stop;
 }
 let TPL='';
 function restore(){$('run').innerHTML=TPL}
 function stop(){
-  clearInterval(tick);try{speechSynthesis.cancel()}catch(e){}
+  clearInterval(tick);melting=false;mt.forEach(clearTimeout);mt=[];$('run').classList.remove('melt','dead');try{speechSynthesis.cancel()}catch(e){}
   restore();$('run').classList.remove('on');$('setup').style.display='';
   try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}
 }
